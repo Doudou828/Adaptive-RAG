@@ -269,8 +269,16 @@ def main():
             }
             continue
 
-        first_titles = steps[0]["titles"]
-        passages = fetch_passages_for_titles(first_titles, args.dataset)
+        passages = {}
+        for step in steps:
+            for title in step["titles"]:
+                if title not in passages and step.get("cot", ""):
+                    passages[title] = step["cot"]
+        if not passages:
+            all_titles = []
+            for step in steps:
+                all_titles.extend([t for t in step["titles"] if t not in all_titles])
+            passages = fetch_passages_for_titles(all_titles, args.dataset, max_titles=10)
 
         if not passages:
             contexts[qid] = {
@@ -293,7 +301,7 @@ def main():
             web_ctx = crag_web_search_and_refine(question)
             context = web_ctx if web_ctx else ""
             action = "incorrect_web" if web_ctx else "incorrect_no_web"
-        else:  # ambiguous
+        else:  
             refined = crag_knowledge_refinement(question, passages)
             web_ctx = crag_web_search_and_refine(question)
             context = (refined + " " + web_ctx).strip()
