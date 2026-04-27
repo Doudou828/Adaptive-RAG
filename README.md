@@ -1,6 +1,6 @@
-# Adaptive-RAG: Learning to Adapt Retrieval-Augmented Large Language Models through Question Complexity
+# Adaptive-RAG with CRAG-Enhanced Inference
 
-Official Code Repository for the paper ["Adaptive-RAG: Learning to Adapt Retrieval-Augmented Large Language Models through Question Complexity"](https://arxiv.org/pdf/2403.14403.pdf) (NAACL 2024).
+This repository is based on the official code for ["Adaptive-RAG: Learning to Adapt Retrieval-Augmented Large Language Models through Question Complexity"](https://arxiv.org/pdf/2403.14403.pdf) (NAACL 2024), with an additional CRAG-enhanced inference pipeline for retrieval quality verification and correction.
 
 We are so grateful that our Adaptive-RAG is featured in LlamaIndex and LangChain, as follows: [LlamaIndex:Adaptive_RAG](https://github.com/mistralai/cookbook/blob/main/third_party/LlamaIndex/Adaptive_RAG.ipynb), [LangGraph:Adaptive_RAG](https://github.com/langchain-ai/langgraph/blob/main/examples/rag/langgraph_adaptive_rag_cohere.ipynb), and [ReAct:Adaptive_RAG](https://github.com/cohere-ai/notebooks/blob/main/notebooks/react_agent_adaptive_rag_cohere.ipynb)!
 
@@ -181,6 +181,48 @@ Finally, you are able to evaluate the QA performance of our Adaptive-RAG (based 
 ```bash
 python ./evaluate_final_acc.py
 ```
+
+## Run CRAG-Enhanced Adaptive-RAG
+
+We additionally provide a CRAG-enhanced inference pipeline that verifies and corrects retrieved evidence before final answer generation. This pipeline keeps the original Adaptive-RAG query-complexity routing, and applies a CRAG-style retrieval evaluator to retrieval-based cases. In the current implementation, the first retrieval step of the selected prediction chain is evaluated and then refined, replaced with external web evidence, or combined with web evidence according to the evaluator confidence.
+
+Before running this pipeline, make sure that:
+* The retriever server is running on port `8000`.
+* The LLM server is running on port `8010`.
+* The Adaptive-RAG prediction files and classifier outputs have already been generated.
+* A T5-based CRAG retrieval evaluator checkpoint is available.
+* The CRAG utility scripts containing knowledge refinement and web search helpers are available.
+* A Serper API key is available for external web search.
+
+The first pass performs retrieval quality assessment, knowledge refinement, and optional web search. It saves the CRAG-processed contexts together with the original Adaptive-RAG answers.
+
+```bash
+python ./crag_pass1_retrieve.py \
+  --predictions_dir ./predictions \
+  --classifier_dir ./classifier \
+  --crag_scripts_dir /path/to/crag/scripts \
+  --evaluator_path /path/to/t5_crag_evaluator \
+  --output_dir ./crag_outputs \
+  --dataset hotpotqa \
+  --model flan_t5_xl \
+  --serper_key YOUR_SERPER_API_KEY \
+  --retriever_host http://localhost \
+  --retriever_port 8000 \
+  --device cuda:0
+```
+
+The second pass generates answers from the CRAG-processed contexts and reports the original Adaptive-RAG accuracy, the CRAG-enhanced accuracy, and their difference.
+
+```bash
+python ./crag_pass2_generate.py \
+  --contexts_file ./crag_outputs/pass1_contexts_hotpotqa_flan_t5_xl.json \
+  --output_dir ./crag_outputs \
+  --dataset hotpotqa \
+  --model flan_t5_xl \
+  --llm_port 8010
+```
+
+The final predictions are saved as `crag_pred_{dataset}_{model}.json`, and the evaluation summary is saved as `results_{dataset}_{model}.json` under the specified output directory.
 
 ## Acknowledgement
 We refer to the repository of [IRCoT](https://github.com/StonyBrookNLP/ircot) as a skeleton code.
